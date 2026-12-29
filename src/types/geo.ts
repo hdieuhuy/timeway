@@ -17,12 +17,7 @@ export type CongestionLevel = "SMOOTH" | "MODERATE" | "HEAVY";
 
 export type RouteTag = "FASTEST" | "LEAST_CONGESTED" | "SHORTEST";
 
-export type ElevationHint =
-  | "BRIDGE_UP"
-  | "BRIDGE_DOWN"
-  | "TUNNEL"
-  | "KEEP_LEFT"
-  | "KEEP_RIGHT";
+export type ElevationHint = "BRIDGE_UP" | "BRIDGE_DOWN" | "TUNNEL";
 
 export interface RouteElevationMarker {
   id: string;

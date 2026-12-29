@@ -133,8 +133,6 @@ function createElevationBadgeElement(
     BRIDGE_UP: { bg: "#4f46e5", prefix: "↗" },
     BRIDGE_DOWN: { bg: "#d97706", prefix: "↘" },
     TUNNEL: { bg: "#7c3aed", prefix: "⇣" },
-    KEEP_LEFT: { bg: "#0284c7", prefix: "↖" },
-    KEEP_RIGHT: { bg: "#0891b2", prefix: "↗" },
   };
   const { bg, prefix } = styles[type];
   el.style.display = "inline-flex";

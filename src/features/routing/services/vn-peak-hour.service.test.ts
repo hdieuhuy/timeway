@@ -81,7 +81,7 @@ describe("vn-peak-hour.service", () => {
     expect(result.turnsCount).toBe(4);
   });
 
-  it("detects bridge up/down, tunnel, and keep left/right hints separately", () => {
+  it("detects bridge up/down and tunnel hints without lane-only badges", () => {
     expect(detectStepElevationHint("Đi thẳng lên Cầu vượt Lăng Cha Cả", "STRAIGHT")).toBe(
       "BRIDGE_UP",
     );
@@ -91,11 +91,11 @@ describe("vn-peak-hour.service", () => {
     expect(detectStepElevationHint("Tiếp tục đi qua Hầm Thủ Thiêm", "STRAIGHT")).toBe(
       "TUNNEL",
     );
-    expect(detectStepElevationHint("Đi làn trái tại Đường Nguyễn Tri Phương", "KEEP_LEFT")).toBe(
-      "KEEP_LEFT",
-    );
-    expect(detectStepElevationHint("Đi làn phải tại Đường Nguyễn Tri Phương", "KEEP_RIGHT")).toBe(
-      "KEEP_RIGHT",
-    );
+    expect(
+      detectStepElevationHint("Đi làn trái tại Đường Nguyễn Tri Phương", "KEEP_LEFT"),
+    ).toBeUndefined();
+    expect(
+      detectStepElevationHint("Đi làn phải tại Đường Nguyễn Tri Phương", "KEEP_RIGHT"),
+    ).toBeUndefined();
   });
 });

@@ -125,16 +125,6 @@ export function NavigationHud({ activeRoute }: NavigationHudProps): React.ReactE
                       ⇣ Hầm chui
                     </span>
                   )}
-                  {currentStep?.elevationHint === "KEEP_LEFT" && (
-                    <span className="rounded-md bg-sky-500/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
-                      ↖ Đi làn trái
-                    </span>
-                  )}
-                  {currentStep?.elevationHint === "KEEP_RIGHT" && (
-                    <span className="rounded-md bg-cyan-500/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-slate-950 uppercase">
-                      ↗ Đi làn phải
-                    </span>
-                  )}
                 </div>
                 <p className="truncate text-base font-bold leading-snug text-white">
                   {currentStep?.instruction ?? "Tiếp tục đi thẳng theo tuyến đường"}

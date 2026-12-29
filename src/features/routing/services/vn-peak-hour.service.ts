@@ -228,11 +228,10 @@ export function formatVietnameseInstruction(
 
 export function detectStepElevationHint(
   instruction: string,
-  maneuver: string,
+  _maneuver: string,
   streetName?: string,
 ): ElevationHint | undefined {
   const combined = `${instruction} ${streetName ?? ""}`.toLowerCase();
-  const normalizedManeuver = maneuver.toUpperCase();
 
   if (/(hầm chui|hầm thủ thiêm|\bhầm\b|tunnel)/i.test(combined)) {
     return "TUNNEL";
@@ -244,14 +243,6 @@ export function detectStepElevationHint(
 
   if (/(cầu vượt|lên cầu|\bcầu\s+[^\s,.;]+)/i.test(combined)) {
     return "BRIDGE_UP";
-  }
-
-  if (normalizedManeuver === "KEEP_LEFT") {
-    return "KEEP_LEFT";
-  }
-
-  if (normalizedManeuver === "KEEP_RIGHT" || normalizedManeuver.includes("EXIT")) {
-    return "KEEP_RIGHT";
   }
 
   return undefined;
@@ -299,12 +290,6 @@ export function extractElevationMarkers(
         break;
       case "BRIDGE_DOWN":
         label = "Xuống cầu";
-        break;
-      case "KEEP_LEFT":
-        label = "Đi làn trái";
-        break;
-      case "KEEP_RIGHT":
-        label = "Đi làn phải";
         break;
     }
 
