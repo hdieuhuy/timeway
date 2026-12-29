@@ -69,6 +69,9 @@ export function PlaceAutocompleteInput({
     setIsOpen(false);
     setDraftText(null);
     setShowSaveMenu(false);
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     if (pred.location) {
       onChange({
         placeId: pred.placeId,
@@ -181,6 +184,10 @@ export function PlaceAutocompleteInput({
           <Input
             value={displayText}
             placeholder={placeholder}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             onFocus={() => {
               setIsOpen(true);
               setShowSaveMenu(false);

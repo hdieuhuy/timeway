@@ -11,9 +11,14 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import { TRAFFIC_COLORS } from "@/constants/vietnam-map";
 import { decodePolyline } from "@/features/map-3d/utils/polyline-decoder";
+import { liveTelemetryBus } from "@/features/navigation/utils/live-telemetry-bus";
+import {
+  interpolateBearing,
+  lerpLatLng,
+} from "@/features/navigation/utils/snap-to-route";
 import { useMapStore } from "@/stores/map-store";
 import { useNavigationStore } from "@/stores/navigation-store";
-import type { ElevationHint, RouteOption, TrafficSpeed } from "@/types/geo";
+import type { ElevationHint, LatLng, RouteOption, TrafficSpeed } from "@/types/geo";
 
 interface MapLibreVectorMap3DProps {
   tomtomApiKey: string;
@@ -246,10 +251,20 @@ export function MapLibreVectorMap3D({
   const viewMode = useMapStore((s) => s.viewMode);
   const setSelectedRouteId = useMapStore((s) => s.setSelectedRouteId);
   const isNavigating = useNavigationStore((s) => s.isNavigating);
-  const currentPosition = useNavigationStore((s) => s.currentPosition);
-  const navHeading = useNavigationStore((s) => s.heading);
   const followCamera = useNavigationStore((s) => s.followCamera);
   const setFollowCamera = useNavigationStore((s) => s.setFollowCamera);
+
+  const followCameraRef = React.useRef(followCamera);
+  const viewModeRef = React.useRef(viewMode);
+  const autoRecenterTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    followCameraRef.current = followCamera;
+  }, [followCamera]);
+
+  React.useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
 
   // Initialize MapLibre GL 3D map
   React.useEffect(() => {
@@ -268,8 +283,19 @@ export function MapLibreVectorMap3D({
       maxPitch: 68,
     });
 
-    map.on("dragstart", () => {
+    // Only pause camera follow on intentional user touch/mouse drag, and auto-recenter after 7s
+    map.on("dragstart", (event) => {
+      if (!event.originalEvent) return;
+      if (!useNavigationStore.getState().isNavigating) return;
       setFollowCamera(false);
+      if (autoRecenterTimerRef.current !== null) {
+        window.clearTimeout(autoRecenterTimerRef.current);
+      }
+      autoRecenterTimerRef.current = window.setTimeout(() => {
+        if (useNavigationStore.getState().isNavigating) {
+          setFollowCamera(true);
+        }
+      }, 7000);
     });
 
     map.on("load", () => {
@@ -420,6 +446,9 @@ export function MapLibreVectorMap3D({
     });
 
     return () => {
+      if (autoRecenterTimerRef.current !== null) {
+        window.clearTimeout(autoRecenterTimerRef.current);
+      }
       startMarkerRef.current?.remove();
       endMarkerRef.current?.remove();
       vehicleMarkerRef.current?.remove();
@@ -524,17 +553,17 @@ export function MapLibreVectorMap3D({
     }
   }, [mapReady, routes, selectedRouteId, viewMode]);
 
-  // Update 3D GPS vehicle marker & Google Maps-style Heading-Up Follow Camera
+  // Smooth 60fps vehicle & camera interpolation loop (works smoothly for both 1Hz Real GPS and 60fps Simulator)
   React.useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
 
-    if (!isNavigating || !currentPosition) {
+    if (!isNavigating) {
       if (navCameraLockedRef.current) {
         navCameraLockedRef.current = false;
         map.easeTo({
           padding: { top: 0, bottom: 0, left: 0, right: 0 },
-          pitch: viewMode === "3D" ? 56 : 0,
+          pitch: viewModeRef.current === "3D" ? 56 : 0,
           duration: 450,
         });
       }
@@ -543,45 +572,69 @@ export function MapLibreVectorMap3D({
       return;
     }
 
-    if (!vehicleMarkerRef.current) {
-      vehicleMarkerRef.current = new Marker({
-        element: createVehicleMarkerElement(),
-        rotationAlignment: "map",
-        pitchAlignment: "map",
-      })
-        .setLngLat([currentPosition.lng, currentPosition.lat])
-        .setRotation(navHeading)
-        .addTo(map);
-    } else {
-      vehicleMarkerRef.current
-        .setLngLat([currentPosition.lng, currentPosition.lat])
-        .setRotation(navHeading);
-    }
+    let rafId = 0;
+    let smoothedPos: LatLng | null = null;
+    let smoothedHeading = 0;
 
-    if (followCamera) {
-      // Push vehicle to lower 1/3 of screen so ~70% ahead along A -> B is visible
-      const cockpitTopPadding =
-        viewMode === "3D" ? Math.round(window.innerHeight * 0.44) : 0;
-      const targetCamera = {
-        center: [currentPosition.lng, currentPosition.lat] as [number, number],
-        bearing: navHeading,
-        pitch: viewMode === "3D" ? 65 : 0,
-        zoom: 18.2,
-        padding: { top: cockpitTopPadding, bottom: 0, left: 0, right: 0 },
-      };
+    const frame = () => {
+      if (liveTelemetryBus.active && liveTelemetryBus.position) {
+        const targetPos = liveTelemetryBus.position;
+        const targetHeading = liveTelemetryBus.heading;
 
-      if (!navCameraLockedRef.current) {
-        // Smooth initial swoop into behind-the-vehicle 3D view
-        navCameraLockedRef.current = true;
-        map.easeTo({ ...targetCamera, duration: 650 });
-      } else {
-        // Lock tightly at 60fps without restarting easeTo animations every frame
-        map.jumpTo(targetCamera);
+        if (!smoothedPos) {
+          smoothedPos = targetPos;
+          smoothedHeading = targetHeading;
+        } else {
+          // Smooth exponential interpolation eliminates 1Hz GPS jumping on iPhone/Android
+          smoothedPos = lerpLatLng(smoothedPos, targetPos, 0.18);
+          smoothedHeading = interpolateBearing(smoothedHeading, targetHeading, 0.18);
+        }
+
+        if (!vehicleMarkerRef.current) {
+          vehicleMarkerRef.current = new Marker({
+            element: createVehicleMarkerElement(),
+            rotationAlignment: "map",
+            pitchAlignment: "map",
+          })
+            .setLngLat([smoothedPos.lng, smoothedPos.lat])
+            .setRotation(smoothedHeading)
+            .addTo(map);
+        } else {
+          vehicleMarkerRef.current
+            .setLngLat([smoothedPos.lng, smoothedPos.lat])
+            .setRotation(smoothedHeading);
+        }
+
+        if (followCameraRef.current) {
+          const is3D = viewModeRef.current === "3D";
+          const cockpitTopPadding = is3D ? Math.round(window.innerHeight * 0.44) : 0;
+          const targetCamera = {
+            center: [smoothedPos.lng, smoothedPos.lat] as [number, number],
+            bearing: smoothedHeading,
+            pitch: is3D ? 65 : 0,
+            zoom: 18.0,
+            padding: { top: cockpitTopPadding, bottom: 0, left: 0, right: 0 },
+          };
+
+          if (!navCameraLockedRef.current) {
+            navCameraLockedRef.current = true;
+            map.jumpTo(targetCamera);
+          } else {
+            map.jumpTo(targetCamera);
+          }
+        } else {
+          navCameraLockedRef.current = false;
+        }
       }
-    } else {
-      navCameraLockedRef.current = false;
-    }
-  }, [mapReady, isNavigating, currentPosition, navHeading, followCamera, viewMode]);
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [mapReady, isNavigating]);
 
   return (
     <div

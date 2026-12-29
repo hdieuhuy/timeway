@@ -42,7 +42,7 @@ import { cn } from "@/lib/cn";
 import { useMapStore } from "@/stores/map-store";
 import { useNavigationStore } from "@/stores/navigation-store";
 import { useSavedPlacesStore } from "@/stores/saved-places-store";
-import type { AlleyPreference, PlaceSummary } from "@/types/geo";
+import type { AlleyPreference, LatLng, PlaceSummary } from "@/types/geo";
 
 type SidebarTab = "ROUTES" | "SAVED";
 
@@ -56,6 +56,8 @@ export function TimeWayWorkspace(): React.ReactElement {
   const [sidebarOpen, setSidebarOpen] = React.useState(true);
   const [activeTab, setActiveTab] = React.useState<SidebarTab>("ROUTES");
   const [saveToast, setSaveToast] = React.useState<string | null>(null);
+  // Separate live reroute origin from form input so iPhone never triggers "Shake to Undo" typing popup
+  const [liveRerouteOrigin, setLiveRerouteOrigin] = React.useState<LatLng | null>(null);
   const selectedRouteId = useMapStore((s) => s.selectedRouteId);
   const setSelectedRouteId = useMapStore((s) => s.setSelectedRouteId);
   const isNavigating = useNavigationStore((s) => s.isNavigating);
@@ -93,7 +95,7 @@ export function TimeWayWorkspace(): React.ReactElement {
   const avoidTolls = form.watch("avoidTolls");
 
   const routesQuery = useComputeRoutes({
-    origin: origin?.location ?? null,
+    origin: liveRerouteOrigin ?? origin?.location ?? null,
     destination: destination?.location ?? null,
     travelMode,
     alleyPreference,
@@ -125,19 +127,25 @@ export function TimeWayWorkspace(): React.ReactElement {
   useVoiceGuidance(activeRoute);
 
   const handleStartNavigation = (mode: "SIMULATOR" | "GPS_REAL"): void => {
+    // Blur any active input immediately to prevent iOS Chrome/Safari "Shake to Undo Typing" popup on bumpy roads
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    setLiveRerouteOrigin(null);
     setSidebarOpen(false);
     startNavigation(mode);
   };
 
+  React.useEffect(() => {
+    if (!isNavigating) {
+      setLiveRerouteOrigin(null);
+    }
+  }, [isNavigating]);
+
   useNavigationEngine({
     activeRoute,
     onOffRoute: (pos) => {
-      form.setValue("origin", {
-        placeId: `reroute-${Date.now()}`,
-        name: "Vị trí hiện tại",
-        address: `${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`,
-        location: pos,
-      });
+      setLiveRerouteOrigin(pos);
     },
   });
 
