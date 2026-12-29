@@ -432,19 +432,19 @@ export function TimeWayWorkspace(): React.ReactElement {
               <div className="flex items-center gap-2 border-t border-slate-200/80 bg-white/95 p-3 dark:border-slate-800 dark:bg-slate-950/95">
                 <Button
                   className="flex-1"
-                  onClick={() => handleStartNavigation("SIMULATOR")}
+                  onClick={() => handleStartNavigation("GPS_REAL")}
                 >
-                  <Play className="h-4 w-4" />
-                  Bắt đầu mô phỏng 3D
+                  <Navigation className="h-4 w-4" />
+                  Bắt đầu di chuyển
                 </Button>
                 <Button
                   variant="outline"
-                  size="icon"
-                  onClick={() => handleStartNavigation("GPS_REAL")}
-                  aria-label="Dẫn đường bằng GPS thực tế"
-                  title="Dẫn đường GPS thực tế"
+                  size="default"
+                  onClick={() => handleStartNavigation("SIMULATOR")}
+                  title="Chạy thử mô phỏng 3D trên máy"
                 >
-                  <Navigation className="h-4 w-4 text-sky-500" />
+                  <Play className="h-4 w-4 text-sky-500" />
+                  Mô phỏng
                 </Button>
               </div>
             )}

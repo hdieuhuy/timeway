@@ -57,6 +57,8 @@ function renderManeuverIcon(maneuver?: string): React.ReactElement {
 export function NavigationHud({ activeRoute }: NavigationHudProps): React.ReactElement | null {
   const isNavigating = useNavigationStore((s) => s.isNavigating);
   const source = useNavigationStore((s) => s.source);
+  const gpsStatus = useNavigationStore((s) => s.gpsStatus);
+  const gpsAccuracyMeters = useNavigationStore((s) => s.gpsAccuracyMeters);
   const voiceEnabled = useNavigationStore((s) => s.voiceEnabled);
   const isSimPaused = useNavigationStore((s) => s.isSimPaused);
   const simSpeedMultiplier = useNavigationStore((s) => s.simSpeedMultiplier);
@@ -181,8 +183,20 @@ export function NavigationHud({ activeRoute }: NavigationHudProps): React.ReactE
                   <span className="text-xl font-bold text-sky-600 dark:text-sky-400">
                     {formatDuration(remainingDurationSeconds)}
                   </span>
-                  <Badge variant={source === "GPS_REAL" ? "success" : "default"}>
-                    {source === "GPS_REAL" ? "GPS" : "Mô phỏng"}
+                  <Badge
+                    variant={
+                      source === "GPS_REAL"
+                        ? gpsStatus === "LOCKED"
+                          ? "success"
+                          : "warning"
+                        : "default"
+                    }
+                  >
+                    {source === "GPS_REAL"
+                      ? gpsStatus === "LOCKED"
+                        ? `GPS Live${gpsAccuracyMeters ? ` (±${gpsAccuracyMeters}m)` : ""}`
+                        : "Đang bắt GPS..."
+                      : "Mô phỏng"}
                   </Badge>
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400">
