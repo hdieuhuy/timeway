@@ -249,6 +249,7 @@ export function MapLibreVectorMap3D({
 
   const showTrafficLayer = useMapStore((s) => s.showTrafficLayer);
   const viewMode = useMapStore((s) => s.viewMode);
+  const cameraAltitude = useMapStore((s) => s.cameraAltitude);
   const setSelectedRouteId = useMapStore((s) => s.setSelectedRouteId);
   const isNavigating = useNavigationStore((s) => s.isNavigating);
   const followCamera = useNavigationStore((s) => s.followCamera);
@@ -256,6 +257,7 @@ export function MapLibreVectorMap3D({
 
   const followCameraRef = React.useRef(followCamera);
   const viewModeRef = React.useRef(viewMode);
+  const cameraAltitudeRef = React.useRef(cameraAltitude);
   const autoRecenterTimerRef = React.useRef<number | null>(null);
 
   React.useEffect(() => {
@@ -265,6 +267,10 @@ export function MapLibreVectorMap3D({
   React.useEffect(() => {
     viewModeRef.current = viewMode;
   }, [viewMode]);
+
+  React.useEffect(() => {
+    cameraAltitudeRef.current = cameraAltitude;
+  }, [cameraAltitude]);
 
   // Initialize MapLibre GL 3D map
   React.useEffect(() => {
@@ -607,12 +613,16 @@ export function MapLibreVectorMap3D({
 
         if (followCameraRef.current) {
           const is3D = viewModeRef.current === "3D";
-          const cockpitTopPadding = is3D ? Math.round(window.innerHeight * 0.44) : 0;
+          const alt = cameraAltitudeRef.current;
+          // Raised default camera (HIGH: zoom 16.5, pitch 44) for much clearer road overview while driving
+          const zoomLevel = alt === "HIGH" ? 16.5 : alt === "MEDIUM" ? 17.2 : 18.0;
+          const pitchLevel = !is3D ? 0 : alt === "HIGH" ? 44 : alt === "MEDIUM" ? 52 : 60;
+          const cockpitTopPadding = is3D ? Math.round(window.innerHeight * 0.28) : 0;
           const targetCamera = {
             center: [smoothedPos.lng, smoothedPos.lat] as [number, number],
             bearing: smoothedHeading,
-            pitch: is3D ? 65 : 0,
-            zoom: 18.0,
+            pitch: pitchLevel,
+            zoom: zoomLevel,
             padding: { top: cockpitTopPadding, bottom: 0, left: 0, right: 0 },
           };
 

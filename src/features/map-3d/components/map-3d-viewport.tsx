@@ -28,8 +28,10 @@ export function Map3DViewport({
 }: Map3DViewportProps): React.ReactElement {
   const env = React.useMemo(() => getClientEnv(), []);
   const viewMode = useMapStore((s) => s.viewMode);
+  const cameraAltitude = useMapStore((s) => s.cameraAltitude);
   const showTrafficLayer = useMapStore((s) => s.showTrafficLayer);
   const toggleViewMode = useMapStore((s) => s.toggleViewMode);
+  const cycleCameraAltitude = useMapStore((s) => s.cycleCameraAltitude);
   const toggleTrafficLayer = useMapStore((s) => s.toggleTrafficLayer);
   const isNavigating = useNavigationStore((s) => s.isNavigating);
   const followCamera = useNavigationStore((s) => s.followCamera);
@@ -98,6 +100,22 @@ export function Map3DViewport({
           >
             <Layers className="h-4 w-4" />
           </Button>
+          {isNavigating && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={cycleCameraAltitude}
+              aria-label="Đổi độ cao góc nhìn camera"
+              title="Đổi độ cao camera (Cao / Vừa / Gần)"
+              className="h-9 px-2.5 text-[11px] font-bold shadow-sm"
+            >
+              {cameraAltitude === "HIGH"
+                ? "Cao"
+                : cameraAltitude === "MEDIUM"
+                  ? "Vừa"
+                  : "Gần"}
+            </Button>
+          )}
           <Button
             variant={showTrafficLayer ? "default" : "outline"}
             size="icon"
