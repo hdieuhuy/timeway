@@ -11,7 +11,6 @@ import {
   Car,
   ChevronLeft,
   ChevronRight,
-  Compass,
   Navigation,
   Play,
   Route as RouteIcon,
@@ -213,9 +212,12 @@ export function TimeWayWorkspace(): React.ReactElement {
             {/* Compact Header + Vehicle Switcher */}
             <div className="flex items-center justify-between border-b border-slate-200/80 px-3.5 py-2.5 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-600 text-white">
-                  <Compass className="h-4 w-4" aria-hidden="true" />
-                </div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/icons/icon-192.png"
+                  alt="TimeWay"
+                  className="h-8 w-8 rounded-xl shadow-xs"
+                />
                 <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                   TimeWay
                 </span>
