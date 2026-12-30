@@ -214,7 +214,7 @@ export function TimeWayWorkspace(): React.ReactElement {
               <div className="flex items-center gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/icons/icon-192.png"
+                  src="/icons/icon.svg"
                   alt="TimeWay"
                   className="h-8 w-8 rounded-xl shadow-xs"
                 />

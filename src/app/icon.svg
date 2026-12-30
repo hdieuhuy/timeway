@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <!-- Deep Ocean Navy Background -->
+    <radialGradient id="bgGrad" cx="50%" cy="46%" r="62%" fx="50%" fy="44%">
+      <stop offset="0%" stop-color="#0e4a7a" />
+      <stop offset="52%" stop-color="#092747" />
+      <stop offset="100%" stop-color="#051326" />
+    </radialGradient>
+
+    <!-- Subtle Center Halo -->
+    <radialGradient id="haloGrad" cx="50%" cy="48%" r="40%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+      <stop offset="65%" stop-color="#0284c7" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Smart Traffic-Free S-Curve Route Gradient -->
+    <linearGradient id="routeGrad" x1="160" y1="960" x2="960" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="42%" stop-color="#34d399" />
+      <stop offset="72%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+
+    <!-- Route Soft Glow -->
+    <filter id="routeGlow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="16" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- Arrow Drop Shadow -->
+    <filter id="arrowShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="26" stdDeviation="24" flood-color="#020817" flood-opacity="0.55" />
+    </filter>
+
+    <!-- Top Bright Gloss Facet -->
+    <linearGradient id="arrowTop" x1="250" y1="300" x2="760" y2="490" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="65%" stop-color="#f1f5f9" />
+      <stop offset="100%" stop-color="#e0f2fe" />
+    </linearGradient>
+
+    <!-- Bottom Satin Facet -->
+    <linearGradient id="arrowBottom" x1="760" y1="250" x2="520" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e2e8f0" />
+      <stop offset="55%" stop-color="#bae6fd" />
+      <stop offset="100%" stop-color="#7dd3fc" />
+    </linearGradient>
+
+    <!-- Frosted Cyan Glass Base -->
+    <linearGradient id="glassBase" x1="270" y1="470" x2="580" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0.88" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed Background -->
+  <rect width="1024" height="1024" fill="url(#bgGrad)" />
+  <rect width="1024" height="1024" fill="url(#haloGrad)" />
+
+  <!-- Glowing S-Curve Route Ribbon -->
+  <path
+    d="M 168 1054 C 192 785, 290 668, 520 622 C 745 576, 804 420, 1054 275"
+    stroke="url(#routeGrad)"
+    stroke-width="64"
+    stroke-linecap="round"
+    fill="none"
+    filter="url(#routeGlow)"
+  />
+  <!-- Crisp Route Specular Highlight -->
+  <path
+    d="M 168 1054 C 192 785, 290 668, 520 622 C 745 576, 804 420, 1054 275"
+    stroke="#ffffff"
+    stroke-opacity="0.34"
+    stroke-width="14"
+    stroke-linecap="round"
+    fill="none"
+  />
+
+  <!-- 3D Sculpted Navigation Arrow -->
+  <g filter="url(#arrowShadow)">
+    <!-- Frosted Cyan Under-Bevel -->
+    <path
+      d="M 244 454 L 502 524 L 570 784 L 520 752 L 466 562 L 274 506 Z"
+      fill="url(#glassBase)"
+      stroke="#bae6fd"
+      stroke-opacity="0.55"
+      stroke-width="4"
+      stroke-linejoin="round"
+    />
+
+    <!-- Upper Left Wing (Bright White Facet) -->
+    <path
+      d="M 762 252 C 774 246, 784 252, 774 268 L 494 522 L 236 452 C 216 446, 214 422, 234 414 L 762 252 Z"
+      fill="url(#arrowTop)"
+      stroke="#ffffff"
+      stroke-width="8"
+      stroke-linejoin="round"
+    />
+
+    <!-- Lower Right Wing (Satin Sky-Blue Facet) -->
+    <path
+      d="M 762 252 C 774 246, 782 258, 776 274 L 608 794 C 600 814, 574 812, 568 792 L 494 522 L 762 252 Z"
+      fill="url(#arrowBottom)"
+      stroke="#e0f2fe"
+      stroke-width="8"
+      stroke-linejoin="round"
+    />
+
+    <!-- Razor-Sharp Center Ridge Highlight -->
+    <path
+      d="M 756 266 L 498 518"
+      stroke="#ffffff"
+      stroke-opacity="0.9"
+      stroke-width="7"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>
