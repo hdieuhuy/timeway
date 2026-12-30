@@ -15,6 +15,7 @@ import { liveTelemetryBus } from "@/features/navigation/utils/live-telemetry-bus
 import {
   interpolateBearing,
   lerpLatLng,
+  projectLatLngByVelocity,
 } from "@/features/navigation/utils/snap-to-route";
 import { useMapStore } from "@/stores/map-store";
 import { useNavigationStore } from "@/stores/navigation-store";
@@ -202,6 +203,17 @@ function createPinElement(color: string, label: string): HTMLDivElement {
   return el;
 }
 
+function createBlueDotElement(): HTMLDivElement {
+  const el = document.createElement("div");
+  el.style.width = "18px";
+  el.style.height = "18px";
+  el.style.borderRadius = "9999px";
+  el.style.background = "#0ea5e9";
+  el.style.border = "3px solid #ffffff";
+  el.style.boxShadow = "0 0 0 6px rgba(14, 165, 233, 0.25), 0 2px 6px rgba(0,0,0,0.3)";
+  return el;
+}
+
 function createVehicleMarkerElement(): HTMLDivElement {
   const wrapper = document.createElement("div");
   wrapper.style.position = "relative";
@@ -210,6 +222,7 @@ function createVehicleMarkerElement(): HTMLDivElement {
   wrapper.style.display = "flex";
   wrapper.style.alignItems = "center";
   wrapper.style.justifyContent = "center";
+  wrapper.style.willChange = "transform";
 
   const pulse = document.createElement("div");
   pulse.style.position = "absolute";
@@ -241,6 +254,7 @@ export function MapLibreVectorMap3D({
   const startMarkerRef = React.useRef<Marker | null>(null);
   const endMarkerRef = React.useRef<Marker | null>(null);
   const vehicleMarkerRef = React.useRef<Marker | null>(null);
+  const blueDotMarkerRef = React.useRef<Marker | null>(null);
   const elevationMarkersRef = React.useRef<Marker[]>([]);
   const navCameraLockedRef = React.useRef(false);
   const [mapReady, setMapReady] = React.useState(false);
@@ -285,6 +299,9 @@ export function MapLibreVectorMap3D({
       pitch: 56,
       bearing: -10,
       maxPitch: 68,
+      // Cap pixelRatio at 2 so iPhone 3x Retina GPU renders ~55% fewer pixels while staying razor sharp
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      fadeDuration: 150,
     });
 
     // Only pause camera follow on intentional user touch/mouse drag, and auto-recenter after 7s
@@ -363,7 +380,8 @@ export function MapLibreVectorMap3D({
         map.getCanvas().style.cursor = "";
       });
 
-      // Active route: Glow + High-contrast white casing + Vibrant traffic core + Direction arrows
+      // Active route: High-contrast white casing + Vibrant traffic core + Direction arrows
+      // (Removed GPU-heavy line-blur glow for smooth 60fps on iPhone WebGL)
       map.addSource(ACTIVE_ROUTE_FULL_SOURCE, {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
@@ -377,18 +395,6 @@ export function MapLibreVectorMap3D({
         data: { type: "FeatureCollection", features: [] },
       });
 
-      map.addLayer({
-        id: "timeway-active-route-glow",
-        type: "line",
-        source: ACTIVE_ROUTE_FULL_SOURCE,
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": "#0284c7",
-          "line-width": 20,
-          "line-blur": 8,
-          "line-opacity": 0.35,
-        },
-      });
       map.addLayer({
         id: "timeway-active-route-casing",
         type: "line",
@@ -456,6 +462,7 @@ export function MapLibreVectorMap3D({
       startMarkerRef.current?.remove();
       endMarkerRef.current?.remove();
       vehicleMarkerRef.current?.remove();
+      blueDotMarkerRef.current?.remove();
       elevationMarkersRef.current.forEach((m) => m.remove());
       elevationMarkersRef.current = [];
       map.remove();
@@ -557,7 +564,47 @@ export function MapLibreVectorMap3D({
     }
   }, [mapReady, routes, selectedRouteId, viewMode]);
 
-  // Smooth 60fps vehicle & camera interpolation loop (works smoothly for both 1Hz Real GPS and 60fps Simulator)
+  // Show live pre-warmed blue dot on map before starting navigation
+  React.useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+
+    if (isNavigating) {
+      blueDotMarkerRef.current?.remove();
+      blueDotMarkerRef.current = null;
+      return;
+    }
+
+    const syncBlueDot = () => {
+      const pos = liveTelemetryBus.lastKnownPosition;
+      if (!pos) return;
+      if (!blueDotMarkerRef.current) {
+        blueDotMarkerRef.current = new Marker({ element: createBlueDotElement() })
+          .setLngLat([pos.lng, pos.lat])
+          .addTo(map);
+      } else {
+        blueDotMarkerRef.current.setLngLat([pos.lng, pos.lat]);
+      }
+    };
+
+    syncBlueDot();
+    const intervalId = window.setInterval(syncBlueDot, 1500);
+    return () => window.clearInterval(intervalId);
+  }, [mapReady, isNavigating]);
+
+  // Set cockpit padding once when entering/exiting navigation (avoid recalculating padding 60x/sec)
+  React.useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    if (isNavigating) {
+      const topPad = viewMode === "3D" ? Math.round(window.innerHeight * 0.28) : 0;
+      map.setPadding({ top: topPad, bottom: 0, left: 0, right: 0 });
+    } else {
+      map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    }
+  }, [mapReady, isNavigating, viewMode]);
+
+  // Smooth 60fps Dead-Reckoning vehicle & camera loop (glides seamlessly between 1Hz iPhone GPS ticks)
   React.useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
@@ -566,7 +613,6 @@ export function MapLibreVectorMap3D({
       if (navCameraLockedRef.current) {
         navCameraLockedRef.current = false;
         map.easeTo({
-          padding: { top: 0, bottom: 0, left: 0, right: 0 },
           pitch: viewModeRef.current === "3D" ? 56 : 0,
           duration: 450,
         });
@@ -580,18 +626,29 @@ export function MapLibreVectorMap3D({
     let smoothedPos: LatLng | null = null;
     let smoothedHeading = 0;
 
-    const frame = () => {
+    const frame = (now: number) => {
       if (liveTelemetryBus.active && liveTelemetryBus.position) {
-        const targetPos = liveTelemetryBus.position;
+        const basePos = liveTelemetryBus.position;
         const targetHeading = liveTelemetryBus.heading;
+        const elapsedSec = Math.max(0, (now - liveTelemetryBus.updatedAt) / 1000);
+
+        // Dead reckoning: glide forward smoothly at actual speed between 1Hz GPS updates
+        const predictedTarget =
+          liveTelemetryBus.speedMps > 0.6
+            ? projectLatLngByVelocity(
+                basePos,
+                targetHeading,
+                liveTelemetryBus.speedMps,
+                elapsedSec,
+              )
+            : basePos;
 
         if (!smoothedPos) {
-          smoothedPos = targetPos;
+          smoothedPos = predictedTarget;
           smoothedHeading = targetHeading;
         } else {
-          // Smooth exponential interpolation eliminates 1Hz GPS jumping on iPhone/Android
-          smoothedPos = lerpLatLng(smoothedPos, targetPos, 0.18);
-          smoothedHeading = interpolateBearing(smoothedHeading, targetHeading, 0.18);
+          smoothedPos = lerpLatLng(smoothedPos, predictedTarget, 0.22);
+          smoothedHeading = interpolateBearing(smoothedHeading, targetHeading, 0.16);
         }
 
         if (!vehicleMarkerRef.current) {
@@ -612,24 +669,15 @@ export function MapLibreVectorMap3D({
         if (followCameraRef.current) {
           const is3D = viewModeRef.current === "3D";
           const alt = cameraAltitudeRef.current;
-          // Raised default camera (HIGH: zoom 16.5, pitch 44) for much clearer road overview while driving
           const zoomLevel = alt === "HIGH" ? 16.5 : alt === "MEDIUM" ? 17.2 : 18.0;
           const pitchLevel = !is3D ? 0 : alt === "HIGH" ? 44 : alt === "MEDIUM" ? 52 : 60;
-          const cockpitTopPadding = is3D ? Math.round(window.innerHeight * 0.28) : 0;
-          const targetCamera = {
-            center: [smoothedPos.lng, smoothedPos.lat] as [number, number],
+          navCameraLockedRef.current = true;
+          map.jumpTo({
+            center: [smoothedPos.lng, smoothedPos.lat],
             bearing: smoothedHeading,
             pitch: pitchLevel,
             zoom: zoomLevel,
-            padding: { top: cockpitTopPadding, bottom: 0, left: 0, right: 0 },
-          };
-
-          if (!navCameraLockedRef.current) {
-            navCameraLockedRef.current = true;
-            map.jumpTo(targetCamera);
-          } else {
-            map.jumpTo(targetCamera);
-          }
+          });
         } else {
           navCameraLockedRef.current = false;
         }

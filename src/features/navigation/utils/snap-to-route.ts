@@ -41,6 +41,31 @@ export function lerpLatLng(a: LatLng, b: LatLng, t: number): LatLng {
   };
 }
 
+/**
+ * Dead-reckoning helper: projects a GPS coordinate forward along headingDeg at speedMps
+ * for dtSeconds so 1Hz browser GPS glides smoothly at 60fps between updates.
+ */
+export function projectLatLngByVelocity(
+  origin: LatLng,
+  headingDeg: number,
+  speedMps: number,
+  dtSeconds: number,
+): LatLng {
+  if (speedMps <= 0.4 || dtSeconds <= 0) {
+    return origin;
+  }
+  const distanceMeters = speedMps * Math.min(dtSeconds, 2.2);
+  const radHeading = (headingDeg * Math.PI) / 180;
+  const dLat = (distanceMeters * Math.cos(radHeading)) / 111320;
+  const cosLat = Math.max(0.1, Math.cos((origin.lat * Math.PI) / 180));
+  const dLng = (distanceMeters * Math.sin(radHeading)) / (111320 * cosLat);
+
+  return {
+    lat: origin.lat + dLat,
+    lng: origin.lng + dLng,
+  };
+}
+
 export interface SnapToRouteResult {
   snappedPoint: LatLng;
   segmentIndex: number;

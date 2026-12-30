@@ -4,7 +4,9 @@ import * as React from "react";
 import { decodePolyline } from "@/features/map-3d/utils/polyline-decoder";
 import {
   clearLiveTelemetryFrame,
+  liveTelemetryBus,
   pushLiveTelemetryFrame,
+  pushPrewarmLocation,
 } from "@/features/navigation/utils/live-telemetry-bus";
 import {
   calculateBearingDegrees,
@@ -80,6 +82,34 @@ export function useNavigationEngine({
     if (!isNavigating) {
       clearLiveTelemetryFrame();
     }
+  }, [isNavigating]);
+
+  // 0) GPS Pre-warm: keep iOS/Android GPS warm in background when app is open so Start Moving locks in 0ms
+  React.useEffect(() => {
+    if (isNavigating) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const accuracy = Math.round(pos.coords.accuracy);
+        if (accuracy > 350) return;
+        const heading =
+          typeof pos.coords.heading === "number" &&
+          !Number.isNaN(pos.coords.heading) &&
+          pos.coords.heading >= 0
+            ? pos.coords.heading
+            : liveTelemetryBus.lastKnownHeading;
+        pushPrewarmLocation(
+          { lat: pos.coords.latitude, lng: pos.coords.longitude },
+          heading,
+          accuracy,
+        );
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15_000 },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
   }, [isNavigating]);
 
   // Manual off-route test trigger for Simulator
@@ -240,6 +270,47 @@ export function useNavigationEngine({
     hasInitialFixRef.current = false;
     lastGpsPosRef.current = null;
     lastRerouteAtRef.current = 0;
+    let lastGpsTimestampMs = 0;
+
+    // Instant 0ms warm-start if pre-warmed GPS location is fresh (< 20s)
+    if (
+      liveTelemetryBus.lastKnownPosition &&
+      performance.now() - liveTelemetryBus.lastKnownAt < 20_000
+    ) {
+      const warmPos = liveTelemetryBus.lastKnownPosition;
+      const route = activeRouteRef.current;
+      const line = polylineRef.current;
+      const snapped = route && line.length >= 2 ? snapPointToRoute(warmPos, line) : null;
+      const isOffRoute = snapped
+        ? snapped.distanceToRouteMeters > OFF_ROUTE_THRESHOLD_METERS
+        : false;
+      const startPos = snapped && !isOffRoute ? snapped.snappedPoint : warmPos;
+      const startHeading =
+        snapped && !isOffRoute ? snapped.heading : liveTelemetryBus.lastKnownHeading;
+
+      headingRef.current = startHeading;
+      hasInitialFixRef.current = true;
+      lastGpsPosRef.current = warmPos;
+      lastGpsTimestampMs = performance.now();
+
+      pushLiveTelemetryFrame(startPos, startHeading, 0);
+      updateTelemetry({
+        currentPosition: startPos,
+        heading: startHeading,
+        speedKmh: 0,
+        progressRatio: snapped ? snapped.progressRatio : 0,
+        remainingDistanceMeters: route?.distanceMeters ?? 0,
+        remainingDurationSeconds: route?.durationSeconds ?? 0,
+        activeStepIndex: 0,
+        isOffRoute,
+        gpsAccuracyMeters: liveTelemetryBus.lastKnownAccuracy,
+      });
+
+      if (isOffRoute && onOffRouteRef.current) {
+        lastRerouteAtRef.current = Date.now();
+        onOffRouteRef.current(warmPos);
+      }
+    }
 
     const handleGpsSample = (pos: GeolocationPosition): void => {
       const accuracy = Math.round(pos.coords.accuracy);
@@ -247,12 +318,29 @@ export function useNavigationEngine({
         return;
       }
 
+      const nowPerf = performance.now();
       const rawPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       const prevPos = lastGpsPosRef.current;
       const movedMeters = prevPos ? calculateDistanceMeters(prevPos, rawPos) : 999;
+      const dtSec = lastGpsTimestampMs > 0 ? Math.max(0.2, (nowPerf - lastGpsTimestampMs) / 1000) : 1;
+
+      // Derive velocity (m/s) from native GPS speed or distance/dt fallback for Dead Reckoning
+      const rawSpeedMps =
+        typeof pos.coords.speed === "number" &&
+        !Number.isNaN(pos.coords.speed) &&
+        pos.coords.speed >= 0
+          ? pos.coords.speed
+          : prevPos && movedMeters < 120
+            ? movedMeters / dtSec
+            : 0;
 
       // Ignore tiny stationary GPS jitter (< 1.8m) after initial lock so vehicle doesn't shake at red lights
-      if (hasInitialFixRef.current && movedMeters < 1.8 && (pos.coords.speed ?? 0) < 0.8) {
+      if (hasInitialFixRef.current && movedMeters < 1.8 && rawSpeedMps < 0.8) {
+        pushLiveTelemetryFrame(
+          liveTelemetryBus.position ?? rawPos,
+          headingRef.current,
+          0,
+        );
         return;
       }
 
@@ -261,10 +349,10 @@ export function useNavigationEngine({
         typeof pos.coords.heading === "number" &&
         !Number.isNaN(pos.coords.heading) &&
         pos.coords.heading >= 0 &&
-        (pos.coords.speed ?? 0) > 1
+        rawSpeedMps > 1
       ) {
         computedHeading = pos.coords.heading;
-      } else if (prevPos && movedMeters >= 3) {
+      } else if (prevPos && movedMeters >= 2.5) {
         computedHeading = calculateBearingDegrees(prevPos, rawPos);
       }
 
@@ -282,13 +370,17 @@ export function useNavigationEngine({
       }
 
       headingRef.current = hasInitialFixRef.current
-        ? interpolateBearing(headingRef.current, computedHeading, 0.45)
+        ? interpolateBearing(headingRef.current, computedHeading, 0.42)
         : computedHeading;
       hasInitialFixRef.current = true;
       lastGpsPosRef.current = rawPos;
+      lastGpsTimestampMs = nowPerf;
 
-      // Push immediately to 60fps interpolation bus
-      pushLiveTelemetryFrame(targetPos, headingRef.current);
+      // Also keep prewarm cache updated
+      pushPrewarmLocation(rawPos, headingRef.current, accuracy);
+
+      // Push immediately to 60fps Dead-Reckoning interpolation bus
+      pushLiveTelemetryFrame(targetPos, headingRef.current, Math.min(rawSpeedMps, 35));
 
       const progress = snapped ? snapped.progressRatio : 0;
       const remainingRatio = Math.max(0, 1 - progress);
@@ -302,7 +394,7 @@ export function useNavigationEngine({
       updateTelemetry({
         currentPosition: targetPos,
         heading: headingRef.current,
-        speedKmh: Math.max(0, Math.round((pos.coords.speed ?? 0) * 3.6)),
+        speedKmh: Math.max(0, Math.round(rawSpeedMps * 3.6)),
         progressRatio: progress,
         remainingDistanceMeters: Math.round(totalDist * remainingRatio),
         remainingDurationSeconds: Math.round(totalDur * remainingRatio),
